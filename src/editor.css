@@ -88,7 +88,9 @@
   --accent: hsl(0, 0%, 96%);
   --accent-foreground: hsl(0, 0%, 9%);
   --destructive: hsl(357, 100%, 45%);
-  --border: hsl(0, 0%, 90%);
+  /* 80%, not shadcn's 90%: at 90% the editor's frame and toolbar rule all but
+     disappeared against a white page. */
+  --border: hsl(0, 0%, 80%);
   --input: hsl(0, 0%, 90%);
   --ring: hsl(0, 0%, 63%);
   --highlight: hsl(50, 98%, 64%);
@@ -104,6 +106,28 @@
  */
 .rte-scope {
   color: var(--foreground);
+}
+
+/*
+ * The colour of a border that names none.
+ *
+ * Tailwind v4's preflight resets every border to `0 solid` with no colour, so
+ * it falls back to `currentColor` — the near-black text colour above. Plate's
+ * and shadcn's components are written against the base rule shadcn's own
+ * stylesheet adds, `* { border-color: var(--border) }`, and colour only the
+ * borders that differ. Without it the editor's frame (`border`) came out
+ * near-black next to the light grey of the toolbar's `border-border` under it.
+ * The host's own copy of the rule used to reach the editor; scoped under
+ * `.rte-scope`, the preflight above now outranks it, so the editor states it
+ * itself.
+ *
+ * Table cells are unaffected: their borders are drawn with full shorthands
+ * that carry the document's own colour (components/ui/table-node.tsx).
+ */
+@layer base {
+  * {
+    border-color: var(--border);
+  }
 }
 
 /*
