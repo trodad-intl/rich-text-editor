@@ -91,3 +91,73 @@ describe("@trodad/rich-text-editor/html", () => {
     expect(isPlateValueEmpty(TABLE_VALUE as any)).toBe(false);
   });
 });
+
+describe("attribute values are made inert", () => {
+  const link = (url: string) =>
+    valueToHtml([{ type: "p", children: [{ type: "a", url, children: [{ text: "x" }] }] }] as any);
+
+  it("keeps ordinary addresses", () => {
+    expect(link("https://example.com/a?b=1&c=2")).toContain('href="https://example.com/a?b=1&c=2"');
+    expect(link("mailto:a@example.com")).toContain('href="mailto:a@example.com"');
+    expect(link("/relative/page")).toContain('href="/relative/page"');
+    const img = valueToHtml([{ type: "img", url: "data:image/png;base64,iVBORw0KGgo=", children: [{ text: "" }] }] as any);
+    expect(img).toContain('src="data:image/png;base64,iVBORw0KGgo="');
+  });
+
+  it("drops script addresses, however they are disguised", () => {
+    for (const url of ["javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "vbscript:x", "data:text/html,<b>x</b>"]) {
+      const html = link(url);
+      expect(html).toContain('href="#"');
+      expect(html.toLowerCase()).not.toMatch(/script:|data:text/);
+    }
+  });
+
+  it("does not let an address or a style value close its attribute", () => {
+    const html = valueToHtml([
+      {
+        type: "p",
+        children: [
+          { type: "a", url: 'https://x.test/" onmouseover="alert(1)', children: [{ text: "x" }] },
+          { text: "y", color: 'red" onmouseover="alert(1)' },
+        ],
+      },
+      { type: "img", url: 'https://x.test/a.png" onerror="alert(1)', children: [{ text: "" }] },
+      {
+        type: "table",
+        children: [
+          {
+            type: "tr",
+            children: [
+              {
+                type: "td",
+                background: 'red"><img src=x onerror=alert(1)>',
+                children: [{ type: "p", children: [{ text: "z" }] }],
+              },
+            ],
+          },
+        ],
+      },
+    ] as any);
+    expect(html).not.toMatch(/"\s*on[a-z]+=/i);
+    expect(html).not.toMatch(/<img src=x/i);
+  });
+
+  it("does not let a style value append declarations of its own", () => {
+    const html = valueToHtml([{ type: "p", children: [{ text: "x", color: "red; position: fixed; inset: 0" }] }] as any);
+    expect(html).not.toContain("position: fixed;");
+  });
+
+  it("leaves a document the editor wrote exactly as it was", () => {
+    expect(valueToHtml(TABLE_VALUE as any)).toContain("1px solid #000000");
+    expect(valueToHtml([{ type: "p", children: [{ text: "Hi", fontFamily: "'Arial Narrow', Arial, sans-serif" }] }] as any)).toContain(
+      "font-family: 'Arial Narrow', Arial, sans-serif"
+    );
+  });
+});
+
+describe("addresses the editor keeps on purpose", () => {
+  it("keeps a Word picture's file: reference", () => {
+    const html = valueToHtml([{ type: "img", url: "file:///C:/Temp/clip_image001.png", children: [{ text: "" }] }] as any);
+    expect(html).toContain('src="file:///C:/Temp/clip_image001.png"');
+  });
+});

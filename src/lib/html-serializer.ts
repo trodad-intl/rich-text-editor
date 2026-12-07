@@ -16,6 +16,7 @@
  */
 import type { TElement, TText, Value } from "platejs";
 import { ownBlankLineFontSize } from "./block-font-size";
+import { toSafeValue } from "./safe-attributes";
 import { serializeWhitespace } from "./whitespace-serialize";
 import {
   borderShorthand,
@@ -399,7 +400,9 @@ export function serializeNode(node: TElement | TText, edges: LeafEdges = {}): st
 /** Plate value -> self-contained, inline-styled HTML for storage and printing. */
 export function plateValueToHtml(value: Value): string {
   if (!value || value.length === 0) return "";
-  return value.map((n) => serializeNode(n as TElement)).join("");
+  // Attribute values are written as they are below; make them inert first.
+  // See lib/safe-attributes.ts.
+  return toSafeValue(value).map((n) => serializeNode(n as TElement)).join("");
 }
 
 export function plateValueToJson(value: Value): string {

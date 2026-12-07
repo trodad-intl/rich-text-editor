@@ -214,7 +214,9 @@ export default async function Post({ params }) {
 
 `valueToHtml` takes the value or its JSON string. Empty input, or JSON that is not a document, gives the empty document instead of throwing.
 
-> **Sanitize untrusted HTML.** The editor does not sanitize, and neither does `content.css`. If the HTML can come from anyone other than a trusted author, pass it through a sanitizer before echoing it raw (for example [HTML Purifier](http://htmlpurifier.org/) in PHP, or [DOMPurify](https://github.com/cure53/DOMPurify) / [sanitize-html](https://github.com/apostrophecms/sanitize-html) in JS). Allow inline `style`, `colgroup`/`col`, and `colspan`/`rowspan`, or the formatting is lost.
+> **What is and isn't made safe.** HTML that `valueToHtml` (or the editor) writes is safe to show raw: text is escaped, link and picture addresses keep only schemes that cannot run script, and style values cannot break out of their attribute, whatever the Plate value held.
+>
+> **Sanitize untrusted HTML.** HTML from anywhere else (a stored `initialHtml` someone else wrote, a legacy column) is not checked by the editor or by `content.css`. If the HTML can come from anyone other than a trusted author, pass it through a sanitizer before echoing it raw (for example [HTML Purifier](http://htmlpurifier.org/) in PHP, or [DOMPurify](https://github.com/cure53/DOMPurify) / [sanitize-html](https://github.com/apostrophecms/sanitize-html) in JS). Allow inline `style`, `colgroup`/`col`, and `colspan`/`rowspan`, or the formatting is lost.
 
 ### Printing wide tables
 
