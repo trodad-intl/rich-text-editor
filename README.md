@@ -111,7 +111,7 @@ The ref has `getHtml()` / `setHtml(html)` and `getValue()` / `setValue(value)`. 
 
 ### Next.js
 
-Everything the package exports is marked `"use client"`. The editor measures fonts and layout in the DOM, so render it on the client only:
+The main entry is marked `"use client"`. The editor measures fonts and layout in the DOM, so render it on the client only:
 
 ```tsx
 // app/components/editor.tsx
@@ -197,6 +197,23 @@ The saved HTML carries its own inline styles, so it displays reasonably anywhere
 <div class="rte-content">{!! $post->body !!}</div>
 ```
 
+### Showing a stored Plate value (JSON)
+
+If you store the Plate value instead of HTML, turn it into the same HTML with `valueToHtml` from **`@trodad/rich-text-editor/html`**. That entry is the serializer alone: no React, no DOM, no `"use client"`, so it runs in a React Server Component, an API route or a worker, and ships no editor code to the browser. Don't render a stored value with your own Plate static components: they don't know this editor's table borders, column widths and cell padding, so tables come out different from what was typed.
+
+```tsx
+// app/posts/[id]/page.tsx — a server component
+import { valueToHtml } from "@trodad/rich-text-editor/html";
+import "@trodad/rich-text-editor/content.css";
+
+export default async function Post({ params }) {
+  const post = await getPost((await params).id);
+  return <div className="rte-content" dangerouslySetInnerHTML={{ __html: valueToHtml(post.body) }} />;
+}
+```
+
+`valueToHtml` takes the value or its JSON string. Empty input, or JSON that is not a document, gives the empty document instead of throwing.
+
 > **Sanitize untrusted HTML.** The editor does not sanitize, and neither does `content.css`. If the HTML can come from anyone other than a trusted author, pass it through a sanitizer before echoing it raw (for example [HTML Purifier](http://htmlpurifier.org/) in PHP, or [DOMPurify](https://github.com/cure53/DOMPurify) / [sanitize-html](https://github.com/apostrophecms/sanitize-html) in JS). Allow inline `style`, `colgroup`/`col`, and `colspan`/`rowspan`, or the formatting is lost.
 
 ### Printing wide tables
@@ -220,7 +237,7 @@ It is also available on the standalone global, as `TrodadRichTextEditor.fitTable
 | `@trodad/rich-text-editor/style.bootstrap.css` | The page loads Bootstrap 5. Same as above, plus overrides for the utility class names Bootstrap also defines and marks `!important` (`.p-0`, `.table`, …). |
 | `@trodad/rich-text-editor/content.css` | Showing saved HTML read-only (see above). |
 
-Load **one** of the first two. Their rules only apply inside `.rte-scope`, which the editor, the custom element and every popup menu carry, so the host page's headings, lists and tables are never touched.
+Load **one** of the first two. Their rules only apply inside `.rte-scope`, which the React component, `mount()`, the custom element and every popup menu carry on their own (you don't add it), so the host page's headings, lists and tables are never touched.
 
 **Theme tokens.** The editor uses shadcn-style CSS variables. Override them on the scope:
 
@@ -349,7 +366,7 @@ The standalone script exposes the same functions on `window.TrodadRichTextEditor
 ### Other exports
 
 - `htmlToValue(html)`: HTML to a Plate value, exactly as the editor would open it. Browser only.
-- `valueToHtml(value)`: a Plate value (or its JSON) to the editor's HTML.
+- `valueToHtml(value)`: a Plate value (or its JSON) to the editor's HTML. Also exported by `@trodad/rich-text-editor/html`, which can be called on a server.
 - `buildPlugins(pasteMode)`: the editor's full plugin list, for building your own Plate editor.
 - `DEFAULT_FONT_FAMILIES`, `EMPTY_VALUE`, `isPlateValueEmpty`, and the `Value` type.
 
@@ -358,6 +375,7 @@ The standalone script exposes the same functions on `window.TrodadRichTextEditor
 | Entry | Contents |
 | --- | --- |
 | `@trodad/rich-text-editor` | React component, converters, print helper. Dependencies are external. |
+| `@trodad/rich-text-editor/html` | `valueToHtml`, `isPlateValueEmpty`, `EMPTY_VALUE`. Server-safe: no React, no DOM, not `"use client"`. |
 | `@trodad/rich-text-editor/element` | Registers `<trodad-rich-text-editor>` with your React. |
 | `@trodad/rich-text-editor/mount` | `mount` and friends, with your React. |
 | `@trodad/rich-text-editor/standalone` | Self-contained ES module with React included. Registers the element and the globals. |
@@ -416,6 +434,7 @@ src/
   element.tsx              <trodad-rich-text-editor>
   mount.tsx                mount API for non-React pages
   standalone.ts            script-tag entry (bundles React)
+  html.ts                  server-safe valueToHtml entry (no React, no DOM)
   plugins.ts               ordered plugin list; order matters for paste transforms
   lib/                     pure HTML transforms: serializer, Word/LibreOffice paste recovery, table widths, font sizes
   components/              Plate plugin kits and the custom plugins

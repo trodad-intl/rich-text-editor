@@ -49,6 +49,10 @@
       "types": "./dist/types/element-define.d.ts",
       "import": "./dist/element.js"
     },
+    "./html": {
+      "types": "./dist/types/html.d.ts",
+      "import": "./dist/html.js"
+    },
     "./standalone": {
       "types": "./dist/types/standalone.d.ts",
       "import": "./dist/standalone/rich-text-editor.js"

@@ -21,6 +21,8 @@ export default defineConfig({
         index: resolve(__dirname, "src/index.ts"),
         mount: resolve(__dirname, "src/mount.tsx"),
         element: resolve(__dirname, "src/element-define.ts"),
+        // Server-safe: the serializer alone, no React, no DOM. See src/html.ts.
+        html: resolve(__dirname, "src/html.ts"),
       },
       formats: ["es"],
     },
@@ -32,7 +34,13 @@ export default defineConfig({
         // Everything here renders or drives a live editor, so it is client-only
         // under React Server Components (Next.js App Router). Rollup drops
         // module-level directives from the sources, so it is restated here.
-        banner: '"use client";',
+        //
+        // Only on the client ENTRIES. The `html` entry must stay callable from
+        // a server component, and so must every chunk it imports: a shared
+        // chunk marked "use client" would turn the serializer into a client
+        // reference there. Chunks need no directive of their own — anything an
+        // entry marked "use client" imports is already on the client side.
+        banner: (chunk) => (chunk.isEntry && chunk.name !== "html" ? '"use client";' : ""),
       },
       onwarn(warning, warn) {
         if (warning.code === "MODULE_LEVEL_DIRECTIVE") return;
