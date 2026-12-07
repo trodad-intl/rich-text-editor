@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/trodad-intl/rich-text-editor/compare/v0.1.0...v0.2.0) (2026-12-07)
+
+
+### Features
+
+* add server-safe @trodad/rich-text-editor/html entry ([d656099](https://github.com/trodad-intl/rich-text-editor/commit/d656099eb958e9102adeca7190d910521ea9155e))
+
+
+### Bug Fixes
+
+* carry .rte-scope on the React component and mount() ([23b55e0](https://github.com/trodad-intl/rich-text-editor/commit/23b55e0f9bec137454995384651e55e2b8e56317))
+
 ## 0.1.0 (2026-09-27)
 
 
