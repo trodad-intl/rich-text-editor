@@ -267,6 +267,8 @@ Load **one** of the first two. Their rules only apply inside `.rte-scope`, which
 }
 ```
 
+`--border` (default `hsl(0 0% 80%)`) colours the editor's frame, the line under the toolbar and the menus, so one value keeps them in step: `.rte-scope { --border: hsl(0 0% 70%); }` for a darker frame. A document's own table borders are not affected; they keep the colours they were written with.
+
 **Menu stacking.** Toolbar menus are portalled to `<body>` at `z-index: 50`. If your app has fixed chrome stacked higher (a sidebar, a header, a modal), raise it:
 
 ```css
