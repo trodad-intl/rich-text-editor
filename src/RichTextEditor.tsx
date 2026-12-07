@@ -333,6 +333,18 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
     );
 
     return (
+      // The component carries its own `.rte-scope`. Every rule in style.css is
+      // re-rooted under it (build/scope-editor-css.mjs), and before this the
+      // React component and mount() rendered without one unless the host
+      // happened to add it: the toolbar menus (portalled into a scoped
+      // container) looked right while the document itself — table borders,
+      // column widths, cell padding — fell back to unstyled HTML.
+      //
+      // It has to be an ANCESTOR: the scoped selectors are `.rte-scope .x`, so
+      // a class on the frame itself would unstyle the frame. `display:
+      // contents` keeps the wrapper out of the host's layout, while the theme
+      // tokens and `color` it sets still inherit through it.
+      <div className="rte-scope" style={{ display: "contents" }}>
       <div
         className={cn("bg-background flex w-full flex-col overflow-clip rounded-md border", className)}
       >
@@ -367,6 +379,7 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
             />
           </EditorContainer>
         </Plate>
+      </div>
       </div>
     );
   }

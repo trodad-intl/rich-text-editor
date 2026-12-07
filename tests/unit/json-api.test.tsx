@@ -108,6 +108,26 @@ describe("reporting changes", () => {
   });
 });
 
+describe("style scope", () => {
+  // style.css only applies under `.rte-scope`. The React component used to
+  // render without one, so a host that followed the README got toolbar menus
+  // that looked right and a document — tables above all — that did not.
+  it("renders the editor inside its own .rte-scope, without adding a layout box", async () => {
+    const { host } = await render({ initialHtml: HTML });
+    const scope = host.firstElementChild as HTMLElement;
+    expect(scope.classList.contains("rte-scope")).toBe(true);
+    expect(scope.style.display).toBe("contents");
+    expect(scope.querySelector("[data-slate-editor]")).not.toBeNull();
+  });
+
+  it("puts className on the editor frame, not on the scope", async () => {
+    const { host } = await render({ initialHtml: HTML, className: "host-class" });
+    const scope = host.firstElementChild as HTMLElement;
+    expect(scope.classList.contains("host-class")).toBe(false);
+    expect(scope.firstElementChild?.classList.contains("host-class")).toBe(true);
+  });
+});
+
 describe("options", () => {
   it("readOnly renders the document without a toolbar or editing", async () => {
     const { host } = await render({ initialHtml: HTML, readOnly: true });
