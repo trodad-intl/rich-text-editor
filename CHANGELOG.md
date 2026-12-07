@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.0](https://github.com/trodad-intl/rich-text-editor/compare/v0.2.0...v0.3.0) (2026-12-07)
+
+
+### Features
+
+* add height and scrolling options for the rich text editor, including maxHeight, height, stickyToolbar, and stickyTop ([8993bc9](https://github.com/trodad-intl/rich-text-editor/commit/8993bc9422dd232cceb5112bfbb999ccbb6b8d0e))
+* dependency-free /html entry and a new /print entry ([4ff46c9](https://github.com/trodad-intl/rich-text-editor/commit/4ff46c972d5f7f9e96dfa38a1bb5ecefcdbd29d4))
+
+
+### Bug Fixes
+
+* adjust border color for better visibility and define default border color ([afa497f](https://github.com/trodad-intl/rich-text-editor/commit/afa497f57c29ec3a0648547dcc3103be969e9a7f))
+* make attribute values inert when serializing ([ba204cb](https://github.com/trodad-intl/rich-text-editor/commit/ba204cb5a9aa40c7bdf9f42bf15152460b9a7207))
+
+
+### Documentation
+
+* update README to include border color customization for the editor ([3c12fd8](https://github.com/trodad-intl/rich-text-editor/commit/3c12fd8a80083b884104df8419ac61fd634f44f6))
+
 ## [0.2.0](https://github.com/trodad-intl/rich-text-editor/compare/v0.1.0...v0.2.0) (2026-12-07)
 
 
