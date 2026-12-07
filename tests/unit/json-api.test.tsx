@@ -128,6 +128,56 @@ describe("style scope", () => {
   });
 });
 
+describe("height and toolbar position", () => {
+  it("sizes nothing beyond minHeight by default, and keeps the toolbar sticky at the top", async () => {
+    const { host } = await render({ minHeight: 320 });
+    const area = host.querySelector<HTMLElement>(".rte-editor-container")!;
+    expect(area.style.minHeight).toBe("320px");
+    expect(area.style.maxHeight).toBe("");
+    expect(area.style.height).toBe("");
+    const toolbar = host.querySelector<HTMLElement>('[role="toolbar"]')!;
+    expect(toolbar.style.getPropertyValue("--rte-sticky-top")).toBe("0px");
+    expect(toolbar.classList.contains("static")).toBe(false);
+  });
+
+  it("maxHeight caps the area, and never starts it above the cap", async () => {
+    const { host } = await render({ minHeight: 500, maxHeight: 300 });
+    const area = host.querySelector<HTMLElement>(".rte-editor-container")!;
+    expect(area.style.maxHeight).toBe("300px");
+    expect(area.style.minHeight).toBe("300px");
+    expect(host.querySelector<HTMLElement>("[data-slate-editor]")!.style.minHeight).toBe("300px");
+  });
+
+  it("height fixes the area and wins over minHeight and maxHeight", async () => {
+    const { host } = await render({ minHeight: 500, maxHeight: 300, height: 250 });
+    const area = host.querySelector<HTMLElement>(".rte-editor-container")!;
+    expect(area.style.height).toBe("250px");
+    expect(area.style.maxHeight).toBe("");
+    const editable = host.querySelector<HTMLElement>("[data-slate-editor]")!;
+    expect(editable.style.minHeight).toBe("250px");
+    expect(editable.style.height).toBe("auto");
+  });
+
+  it("ignores sizes that are zero, negative or not numbers", async () => {
+    const { host } = await render({ minHeight: 320, maxHeight: 0, height: Number.NaN });
+    const area = host.querySelector<HTMLElement>(".rte-editor-container")!;
+    expect(area.style.minHeight).toBe("320px");
+    expect(area.style.maxHeight).toBe("");
+    expect(area.style.height).toBe("");
+  });
+
+  it("stickyTop moves where the toolbar stops; stickyToolbar={false} unsticks it", async () => {
+    const { host } = await render({ stickyTop: 64 });
+    expect(
+      host.querySelector<HTMLElement>('[role="toolbar"]')!.style.getPropertyValue("--rte-sticky-top")
+    ).toBe("64px");
+
+    await act(async () => root?.unmount());
+    const again = await render({ stickyToolbar: false });
+    expect(again.host.querySelector('[role="toolbar"]')!.classList.contains("static")).toBe(true);
+  });
+});
+
 describe("options", () => {
   it("readOnly renders the document without a toolbar or editing", async () => {
     const { host } = await render({ initialHtml: HTML, readOnly: true });

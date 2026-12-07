@@ -96,6 +96,29 @@ export interface RichTextEditorProps {
   /** Minimum height of the editable area, in px. Default 600. */
   minHeight?: number;
   /**
+   * The editable area grows with its content up to this height, in px, and
+   * then scrolls inside the editor while the toolbar stays put. Unset (the
+   * default), it keeps growing and the page scrolls instead.
+   */
+  maxHeight?: number;
+  /**
+   * A fixed height for the editable area, in px: content taller than this
+   * scrolls inside the editor. Takes precedence over `minHeight` and
+   * `maxHeight`.
+   */
+  height?: number;
+  /**
+   * Keep the toolbar in view while the PAGE scrolls past a tall editor.
+   * Default true.
+   */
+  stickyToolbar?: boolean;
+  /**
+   * Where the sticky toolbar stops, in px from the top of the viewport (or of
+   * the scrolling container the editor sits in): the height of the page's own
+   * fixed header, so the toolbar does not slide under it. Default 0.
+   */
+  stickyTop?: number;
+  /**
    * "clean" (default) normalizes pasted content: Word's margins and
    * letter/word-spacing are dropped, and font sizes and line heights are
    * snapped onto the scales the editor's own controls use.
@@ -235,6 +258,37 @@ const EditorToolbar = React.memo(function EditorToolbar({
 
 export type { PasteMode };
 
+/** A size the host gave, or undefined for one that is missing, zero or not a number. */
+function positivePx(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+/**
+ * How tall the editable area is, from the three ways a host can say so.
+ *
+ * `area` goes on the scrolling box around the editable; `editable` is the
+ * editable's own min-height, which has to fill that box (see the note where it
+ * is applied). A fixed `height` wins; otherwise the area starts at
+ * `minHeight` — never above `maxHeight` — and grows with its content until it
+ * reaches `maxHeight`, after which the box's `overflow-y: auto` scrolls it.
+ */
+export function editableAreaSize({
+  minHeight,
+  maxHeight,
+  height,
+}: {
+  minHeight: number;
+  maxHeight?: number;
+  height?: number;
+}): { area: React.CSSProperties; editable: number } {
+  const fixed = positivePx(height);
+  if (fixed) return { area: { height: fixed }, editable: fixed };
+
+  const cap = positivePx(maxHeight);
+  const floor = cap ? Math.min(minHeight, cap) : minHeight;
+  return { area: { minHeight: floor, maxHeight: cap }, editable: floor };
+}
+
 export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEditorProps>(
   function RichTextEditor(
     {
@@ -245,6 +299,10 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
       onChangeValue,
       placeholder = "Start typing…",
       minHeight = 600,
+      maxHeight,
+      height,
+      stickyToolbar = true,
+      stickyTop = 0,
       pasteMode = "clean",
       fontFamilies = DEFAULT_FONT_FAMILIES,
       wordImport = {},
@@ -260,6 +318,7 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
     callbacks.current = { onChange, onChangeHtml, onChangeValue };
 
     const plugins = useMemo(() => buildPlugins(pasteMode), [pasteMode]);
+    const size = editableAreaSize({ minHeight, maxHeight, height });
 
     // Cast: `enabled` is never passed, so an editor is always created.
     const editor = usePlateEditor({
@@ -350,11 +409,25 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
       >
         <Plate editor={editor} onChange={handleChange} readOnly={readOnly}>
           {toolbar && !readOnly && (
-            <FixedToolbar className="border-border bg-muted/30 border-b">
+            <FixedToolbar
+              // FixedToolbar is sticky: it follows the page down a tall
+              // editor. `static` turns that off; `--rte-sticky-top` moves where
+              // it stops, below a host header that would otherwise cover it.
+              className={cn("border-border bg-muted/30 border-b", !stickyToolbar && "static")}
+              style={
+                stickyToolbar
+                  ? ({ "--rte-sticky-top": `${positivePx(stickyTop) ?? 0}px` } as React.CSSProperties)
+                  : undefined
+              }
+            >
               <EditorToolbar fontFamilies={fontFamilies} wordImport={wordImport} />
             </FixedToolbar>
           )}
-          <EditorContainer style={{ minHeight }}>
+          {/*
+            With a `height` or `maxHeight` this box is what scrolls (it is
+            `overflow-y: auto`), so the toolbar above it never leaves view.
+          */}
+          <EditorContainer style={size.area}>
             {/*
               The min-height belongs on the EDITABLE too, not only on the box
               around it. The editable is as tall as its content, so on a short
@@ -375,7 +448,12 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
               placeholder={placeholder}
               spellCheck={spellCheck}
               readOnly={readOnly}
-              style={{ minHeight }}
+              // `height: auto` beats the variant's `size-full`: against a box
+              // of fixed `height` that made the editable exactly as tall as
+              // the box, and the editable itself became the scroller instead
+              // of the box — the one place the toolbar, focus ring and
+              // scroll-into-view all expect to be the scrolling one.
+              style={{ minHeight: size.editable, height: "auto" }}
             />
           </EditorContainer>
         </Plate>

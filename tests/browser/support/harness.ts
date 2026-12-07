@@ -26,12 +26,14 @@ export interface HarnessOptions {
   minHeight?: number;
   /** Extra markup for <head>, e.g. a print stylesheet. */
   head?: string;
+  /** More mount() options, e.g. `{ maxHeight: 300 }`. */
+  mount?: Record<string, unknown>;
 }
 
 const escapeText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 export function harnessHtml(initialHtml = "", options: HarnessOptions = {}): string {
-  const { bootstrap = true, minHeight = 400, head = "" } = options;
+  const { bootstrap = true, minHeight = 400, head = "", mount = {} } = options;
   const css = bootstrap
     ? `<link rel="stylesheet" href="/tests/fixtures/bootstrap-5.0.2.min.css">
 <link rel="stylesheet" href="/dist/rich-text-editor.bootstrap.css">`
@@ -59,7 +61,7 @@ ${head}
     (function wait() {
       if (!window.TrodadRichTextEditor) return void setTimeout(wait, 20);
       window.TrodadRichTextEditor.mount('#content_editor', {
-        textarea: '#content', minHeight: ${minHeight},
+        textarea: '#content', minHeight: ${minHeight}, ...${JSON.stringify(mount)},
       });
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     })();

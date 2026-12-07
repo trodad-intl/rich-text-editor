@@ -26,6 +26,9 @@
  * value serialized as JSON instead of HTML.
  *
  * Attributes: name, value, format ("html" | "json"), placeholder, min-height,
+ * max-height, height (px; content past them scrolls inside the editor),
+ * sticky-toolbar ("false" lets the toolbar scroll away with the page),
+ * sticky-top (px the sticky toolbar keeps clear at the top, for a fixed header),
  * paste-mode ("clean" | "faithful"), read-only, toolbar ("false" hides it),
  * word-import ("false" removes the button), word-import-url, csrf-token
  * (defaults to <meta name="csrf-token">), csrf-header (default X-CSRF-TOKEN).
@@ -50,6 +53,10 @@ export class RichTextEditorElement extends HTMLElement {
     return [
       "placeholder",
       "min-height",
+      "max-height",
+      "height",
+      "sticky-toolbar",
+      "sticky-top",
       "paste-mode",
       "read-only",
       "toolbar",
@@ -222,6 +229,14 @@ export class RichTextEditorElement extends HTMLElement {
     this.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
+  /** A numeric attribute, or undefined when it is absent or not a number. */
+  #px(name: string): number | undefined {
+    const raw = this.getAttribute(name);
+    if (raw === null || raw.trim() === "") return undefined;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : undefined;
+  }
+
   #render() {
     const minHeight = Number(this.getAttribute("min-height"));
     const format = this.format;
@@ -247,6 +262,10 @@ export class RichTextEditorElement extends HTMLElement {
         }}
         placeholder={this.getAttribute("placeholder") ?? undefined}
         minHeight={Number.isFinite(minHeight) && minHeight > 0 ? minHeight : undefined}
+        maxHeight={this.#px("max-height")}
+        height={this.#px("height")}
+        stickyToolbar={this.getAttribute("sticky-toolbar") !== "false"}
+        stickyTop={this.#px("sticky-top")}
         pasteMode={(this.getAttribute("paste-mode") as PasteMode | null) ?? undefined}
         readOnly={this.hasAttribute("read-only")}
         toolbar={this.getAttribute("toolbar") !== "false"}

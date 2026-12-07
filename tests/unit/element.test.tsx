@@ -81,6 +81,24 @@ describe(`<${TAG_NAME}>`, () => {
     expect(el.textContent).toContain("Write the findings…");
   });
 
+  it("maps the height and sticky-toolbar attributes onto the editor", async () => {
+    const el = await render(
+      `<${TAG_NAME} min-height="200" max-height="400" sticky-top="64"></${TAG_NAME}>`
+    );
+    const area = el.querySelector<HTMLElement>(".rte-editor-container")!;
+    expect(area.style.minHeight).toBe("200px");
+    expect(area.style.maxHeight).toBe("400px");
+    const toolbar = el.querySelector<HTMLElement>('[role="toolbar"]')!;
+    expect(toolbar.style.getPropertyValue("--rte-sticky-top")).toBe("64px");
+
+    await act(async () => {
+      el.setAttribute("height", "250");
+      el.setAttribute("sticky-toolbar", "false");
+    });
+    expect(area.style.height).toBe("250px");
+    expect(el.querySelector('[role="toolbar"]')!.classList.contains("static")).toBe(true);
+  });
+
   it("posts under its name where the browser lacks form-associated elements", async () => {
     // jsdom has no ElementInternals.setFormValue — the Safari < 16.4 case —
     // so this exercises the hidden-textarea fallback end to end.

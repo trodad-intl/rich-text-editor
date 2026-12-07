@@ -109,6 +109,18 @@ The ref has `getHtml()` / `setHtml(html)` and `getValue()` / `setValue(value)`. 
 
 `initialHtml` and `initialValue` are read **once**, when the editor is created. To load a different document later, call `setHtml` / `setValue`, or remount with a new `key`.
 
+#### Height and scrolling
+
+By default the editor grows with the document and the page scrolls, with the toolbar staying in view at the top. Cap it or fix it to scroll inside the editor instead; the toolbar then never moves:
+
+```tsx
+<RichTextEditor minHeight={320} />                  // grows; the page scrolls (default)
+<RichTextEditor minHeight={320} maxHeight={600} />  // grows to 600px, then scrolls inside
+<RichTextEditor height={500} />                     // always 500px, scrolls inside
+```
+
+If your page has a fixed header, give its height as `stickyTop` so the sticky toolbar stops below it rather than under it. `stickyToolbar={false}` lets the toolbar scroll away with the page. The same options work for `mount()` and, as `max-height`, `height`, `sticky-top` and `sticky-toolbar="false"`, on the element.
+
 ### Next.js
 
 The main entry is marked `"use client"`. The editor measures fonts and layout in the DOM, so render it on the client only:
@@ -308,6 +320,10 @@ On server-rendered pages, the element and `mount()` add the page's `<meta name="
 | `onChangeValue` | `(value: Value) => void` | | Plate value only. |
 | `placeholder` | `string` | `"Start typing…"` | |
 | `minHeight` | `number` | `600` | Minimum height of the editable area, in px. |
+| `maxHeight` | `number` | | The editable area grows with its content up to this height, in px, then scrolls inside the editor. Unset, it keeps growing and the page scrolls. |
+| `height` | `number` | | A fixed height for the editable area, in px; longer content scrolls inside the editor. Wins over `minHeight` and `maxHeight`. |
+| `stickyToolbar` | `boolean` | `true` | Keep the toolbar in view while the page scrolls past a tall editor. |
+| `stickyTop` | `number` | `0` | Where the sticky toolbar stops, in px from the top: the height of your own fixed header. |
 | `pasteMode` | `"clean" \| "faithful"` | `"clean"` | See [Features](#features). |
 | `fontFamilies` | `{ label, value }[]` | `DEFAULT_FONT_FAMILIES` | Font picker entries. `[]` hides the picker. |
 | `wordImport` | `WordImportOptions \| false` | `{}` | See [Word import](#word-import). |
@@ -333,7 +349,8 @@ On server-rendered pages, the element and `mount()` add the page's `<meta name="
 | `name` | Form field name. |
 | `format` | `html` (default) or `json`: what the initial content is, and what is posted. |
 | `value` | Initial document, as an alternative to the text content. |
-| `placeholder`, `min-height`, `paste-mode` | As the props above. |
+| `placeholder`, `min-height`, `max-height`, `height`, `sticky-top`, `paste-mode` | As the props above. |
+| `sticky-toolbar="false"` | Let the toolbar scroll away with the page. |
 | `read-only` | Boolean attribute. |
 | `toolbar="false"` | Hide the toolbar. |
 | `word-import="false"` | Remove the Word button. |
