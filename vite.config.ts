@@ -9,6 +9,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 
+/** The entries that render or drive a live editor. */
+const CLIENT_ENTRIES = new Set(["index", "mount", "element"]);
+
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -23,6 +26,8 @@ export default defineConfig({
         element: resolve(__dirname, "src/element-define.ts"),
         // Server-safe: the serializer alone, no React, no DOM. See src/html.ts.
         html: resolve(__dirname, "src/html.ts"),
+        // fitTablesToPage alone, without the editor. See src/print.ts.
+        print: resolve(__dirname, "src/print.ts"),
       },
       formats: ["es"],
     },
@@ -35,12 +40,14 @@ export default defineConfig({
         // under React Server Components (Next.js App Router). Rollup drops
         // module-level directives from the sources, so it is restated here.
         //
-        // Only on the client ENTRIES. The `html` entry must stay callable from
-        // a server component, and so must every chunk it imports: a shared
-        // chunk marked "use client" would turn the serializer into a client
-        // reference there. Chunks need no directive of their own — anything an
-        // entry marked "use client" imports is already on the client side.
-        banner: (chunk) => (chunk.isEntry && chunk.name !== "html" ? '"use client";' : ""),
+        // Only on the entries that render the editor. The `html` entry must
+        // stay callable from a server component, and so must every chunk it
+        // imports: a shared chunk marked "use client" would turn the
+        // serializer into a client reference there. `print` is plain DOM code
+        // with nothing to mark. Chunks need no directive of their own —
+        // anything an entry marked "use client" imports is already on the
+        // client side.
+        banner: (chunk) => (chunk.isEntry && CLIENT_ENTRIES.has(chunk.name) ? '"use client";' : ""),
       },
       onwarn(warning, warn) {
         if (warning.code === "MODULE_LEVEL_DIRECTIVE") return;

@@ -16,7 +16,7 @@
  */
 import type { TElement, TText, Value } from "platejs";
 import { ownBlankLineFontSize } from "./block-font-size";
-import { serializeWhitespace } from "./whitespace";
+import { serializeWhitespace } from "./whitespace-serialize";
 import {
   borderShorthand,
   DEFAULT_CELL_PADDING,

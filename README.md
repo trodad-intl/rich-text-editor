@@ -218,10 +218,12 @@ export default async function Post({ params }) {
 
 ### Printing wide tables
 
-Tables are laid out with fixed pixel widths, so a table drawn wider than the paper would be cut off. Call this just before printing:
+Tables are laid out with fixed pixel widths, so a table drawn wider than the paper would be cut off. Call this just before printing. Import it from `/print`, which has no dependencies; from the main entry it brings the whole editor into the page:
 
 ```ts
-import { fitTablesToPage } from "@trodad/rich-text-editor";
+import { fitTablesToPage } from "@trodad/rich-text-editor/print";
+
+window.addEventListener("beforeprint", () => fitTablesToPage()); // the print button and Ctrl+P alike
 
 fitTablesToPage();                        // tables inside .rte-content, A4 width
 fitTablesToPage({ printableWidth: 720 }); // another paper size or margin
@@ -375,7 +377,8 @@ The standalone script exposes the same functions on `window.TrodadRichTextEditor
 | Entry | Contents |
 | --- | --- |
 | `@trodad/rich-text-editor` | React component, converters, print helper. Dependencies are external. |
-| `@trodad/rich-text-editor/html` | `valueToHtml`, `isPlateValueEmpty`, `EMPTY_VALUE`. Server-safe: no React, no DOM, not `"use client"`. |
+| `@trodad/rich-text-editor/html` | `valueToHtml`, `isPlateValueEmpty`, `EMPTY_VALUE`. Server-safe: no dependencies, no React, no DOM, not `"use client"`. |
+| `@trodad/rich-text-editor/print` | `fitTablesToPage`, with no dependencies. |
 | `@trodad/rich-text-editor/element` | Registers `<trodad-rich-text-editor>` with your React. |
 | `@trodad/rich-text-editor/mount` | `mount` and friends, with your React. |
 | `@trodad/rich-text-editor/standalone` | Self-contained ES module with React included. Registers the element and the globals. |
@@ -434,7 +437,8 @@ src/
   element.tsx              <trodad-rich-text-editor>
   mount.tsx                mount API for non-React pages
   standalone.ts            script-tag entry (bundles React)
-  html.ts                  server-safe valueToHtml entry (no React, no DOM)
+  html.ts                  server-safe valueToHtml entry (no dependencies)
+  print.ts                 fitTablesToPage entry (no dependencies)
   plugins.ts               ordered plugin list; order matters for paste transforms
   lib/                     pure HTML transforms: serializer, Word/LibreOffice paste recovery, table widths, font sizes
   components/              Plate plugin kits and the custom plugins

@@ -53,6 +53,10 @@
       "types": "./dist/types/html.d.ts",
       "import": "./dist/html.js"
     },
+    "./print": {
+      "types": "./dist/types/print.d.ts",
+      "import": "./dist/print.js"
+    },
     "./standalone": {
       "types": "./dist/types/standalone.d.ts",
       "import": "./dist/standalone/rich-text-editor.js"
