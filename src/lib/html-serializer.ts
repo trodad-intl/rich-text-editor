@@ -336,8 +336,18 @@ export function serializeNode(node: TElement | TText, edges: LeafEdges = {}): st
     case "blockquote":
       return `<blockquote${style}>${children}</blockquote>`;
     case "ul":
-    case "ol":
-      return `<${el.type}${style}>${children}</${el.type}>`;
+    case "ol": {
+      // The marker and start number the list was given -- by the toolbar's
+      // marker menus or by a pasted list -- so a save and reopen keeps them:
+      // list-classic-kit reads both back. A keyword only, so nothing a paste
+      // carried can break out of the attribute.
+      const marker = /^[a-z][a-z0-9-]*$/i.test(String(n.listStyleType ?? ""))
+        ? `list-style-type: ${n.listStyleType}`
+        : "";
+      const start = el.type === "ol" && Number(n.listStart) > 1 ? ` start="${Number(n.listStart)}"` : "";
+      const listStyle = !marker ? style : style ? `${style.slice(0, -1)}; ${marker}"` : ` style="${marker}"`;
+      return `<${el.type}${start}${listStyle}>${children}</${el.type}>`;
+    }
     case "li":
       return serializeListItem(el);
     case "lic":

@@ -148,6 +148,43 @@ describe("lists", () => {
   });
 });
 
+describe("list markers", () => {
+  it("writes a list's marker and start number into the HTML", () => {
+    const html = plateValueToHtml([
+      { type: "ol", listStyleType: "lower-roman", listStart: 3, children: [{ type: "li", children: [{ type: "lic", children: [{ text: "Three" }] }] }] },
+      { type: "ul", listStyleType: "square", children: [{ type: "li", children: [{ type: "lic", children: [{ text: "Dot" }] }] }] },
+      { type: "ul", children: [{ type: "li", children: [{ type: "lic", children: [{ text: "Plain" }] }] }] },
+    ] as Value);
+    expect(html).toContain('<ol start="3" style="list-style-type: lower-roman">');
+    expect(html).toContain('<ul style="list-style-type: square">');
+    expect(html).toContain("<ul><li>Plain</li></ul>");
+  });
+
+  it("keeps every marker the toolbar offers across a save and reopen", () => {
+    for (const [tag, style] of [
+      ["ol", "decimal"], ["ol", "lower-alpha"], ["ol", "upper-alpha"], ["ol", "lower-roman"], ["ol", "upper-roman"],
+      ["ul", "circle"], ["ul", "square"],
+    ]) {
+      const { value, html } = roundTrip(`<${tag} style="list-style-type: ${style}"><li>One</li><li>Two</li></${tag}>`);
+      expect((value[0] as any).listStyleType, style).toBe(style);
+      expect(html, style).toContain(`list-style-type: ${style}`);
+    }
+  });
+
+  it("keeps a numbered list's start number", () => {
+    const { value, html } = roundTrip('<ol start="4"><li>Four</li></ol>');
+    expect((value[0] as any).listStart).toBe(4);
+    expect(html).toContain('<ol start="4">');
+  });
+
+  it("drops a marker that is not a plain keyword rather than write it", () => {
+    const html = plateValueToHtml([
+      { type: "ul", listStyleType: '"><script>x</script>', children: [{ type: "li", children: [{ type: "lic", children: [{ text: "x" }] }] }] },
+    ] as Value);
+    expect(html).toBe("<ul><li>x</li></ul>");
+  });
+});
+
 describe("hard breaks", () => {
   it("preserves a shift+enter as <br/> rather than collapsing it", () => {
     const html = plateValueToHtml([
