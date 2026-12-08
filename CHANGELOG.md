@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/trodad-intl/rich-text-editor/compare/v0.4.0...v0.4.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* implement list marker functionality and enhance serialization for lists in HTML ([4ed5880](https://github.com/trodad-intl/rich-text-editor/commit/4ed5880928dca207f4786cf8ea0764ea1af57cd6))
+
 ## [0.4.0](https://github.com/trodad-intl/rich-text-editor/compare/v0.3.0...v0.4.0) (2026-12-08)
 
 
