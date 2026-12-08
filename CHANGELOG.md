@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/trodad-intl/rich-text-editor/compare/v0.3.0...v0.4.0) (2026-12-08)
+
+
+### Features
+
+* enhance rich text editor with plugin support, external document handling, and new props for customization ([b60d63a](https://github.com/trodad-intl/rich-text-editor/commit/b60d63a48df68bdf7a4333dbf13c28bc1db93c02))
+
 ## [0.3.0](https://github.com/trodad-intl/rich-text-editor/compare/v0.2.0...v0.3.0) (2026-12-07)
 
 
