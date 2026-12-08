@@ -26,6 +26,8 @@ It works in two kinds of app:
 - [Showing saved HTML (read-only, print, PDF)](#showing-saved-html-read-only-print-pdf)
 - [Stylesheets and theming](#stylesheets-and-theming)
 - [Word import](#word-import)
+- [Adding your own features](#adding-your-own-features)
+  - [Real-time collaboration (Yjs)](#real-time-collaboration-yjs)
 - [API reference](#api-reference)
 - [The HTML it produces](#the-html-it-produces)
 - [Bundle size](#bundle-size)
@@ -309,6 +311,66 @@ A reliable implementation runs LibreOffice headless (`soffice --headless --conve
 
 On server-rendered pages, the element and `mount()` add the page's `<meta name="csrf-token">` (the Laravel and Rails convention) to the request as `X-CSRF-TOKEN` automatically. Override the token or header with `csrf-token` / `csrf-header` (element) or `csrfToken` / `csrfHeader` (mount).
 
+## Adding your own features
+
+The editor is built on [Plate](https://platejs.org). What the package leaves out, such as collaboration, autoformat rules or your own decorations, you add as Plate plugins through `plugins`. They are registered after the editor's own. Memoize the array: a new one rebuilds the editor.
+
+```tsx
+import { AutoformatPlugin } from "@platejs/autoformat";
+
+const plugins = useMemo(() => [AutoformatPlugin.configure({ options: { rules } })], [rules]);
+
+<RichTextEditor initialValue={saved} plugins={plugins} onChangeValue={save} />;
+```
+
+**Use the same Plate.** A plugin has to come from the copy of Plate the editor runs on. Install `platejs` and `@platejs/*` plugins from the 52.3 line this package depends on (`platejs` 52.3.21), and check that `npm ls platejs` lists one version. A plugin built on a second copy may not work inside the editor.
+
+`onChange` is debounced. If you need every change as it happens, for example to save on your own schedule or to read `editor.operations`, use `onEditorChange`. It fires undebounced with the editor, selection moves and remote edits included, and the debounced callbacks still fire as well.
+
+### Real-time collaboration (Yjs)
+
+Pass a Yjs provider plugin and `externalDocument`, so the editor opens empty and takes its content from the shared document. Then start Yjs on the editor from the handle. This example uses [Hocuspocus](https://hocuspocus.dev):
+
+```tsx
+import { YjsPlugin } from "@platejs/yjs/react";
+import { RichTextEditor, type RichTextEditorHandle, type Value } from "@trodad/rich-text-editor";
+import type { PlateEditor } from "platejs/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+function SharedDocument({ room, url, saved }: { room: string; url: string; saved: Value }) {
+  // One plugin array per room: a new array rebuilds the editor.
+  const plugins = useMemo(
+    () => [
+      YjsPlugin.configure({
+        options: { providers: [{ type: "hocuspocus", options: { name: room, url } }] },
+      }),
+    ],
+    [room, url]
+  );
+
+  // The ref gets a new handle each time the editor is rebuilt. During a
+  // rebuild the previous editor is still mounted, so keep only the one built
+  // with this room's id.
+  const [built, setBuilt] = useState<PlateEditor | null>(null);
+  const handleRef = useCallback((h: RichTextEditorHandle | null) => setBuilt(h?.getEditor() ?? null), []);
+  const editor = built?.id === room ? built : null;
+
+  useEffect(() => {
+    if (!editor) return;
+    const yjs = editor.getApi(YjsPlugin).yjs;
+    // `value` fills the room only when it is empty. Every client passes the
+    // same `id`, so two that fill it at the same moment still give one copy.
+    void yjs.init({ id: room, value: saved });
+    return () => yjs.destroy();
+  }, [editor, room]); // `saved` only seeds a new room, so it is not a dependency
+
+  return <RichTextEditor ref={handleRef} editorId={room} plugins={plugins} externalDocument />;
+}
+```
+
+- Every connected client gets `onChange` for every edit, its own and everyone else's. Save from one place, or let the collaboration server store the document.
+- Remote cursors are not drawn by default. Add your own with the plugin's `render.afterEditable` and `options.cursors`; see Plate's [Yjs guide](https://platejs.org/docs/yjs).
+
 ## API reference
 
 ### `<RichTextEditor>` props
@@ -317,7 +379,7 @@ On server-rendered pages, the element and `mount()` add the page's `<meta name="
 | --- | --- | --- | --- |
 | `initialHtml` | `string` | `""` | Document to open, as HTML. HTML from other editors, Word and LibreOffice is accepted. Read once. |
 | `initialValue` | `Value \| string` | | Document to open, as a Plate value or its JSON string. Wins over `initialHtml`. Read once. |
-| `onChange` | `({ html, value }) => void` | | Both formats after each change, debounced 250ms. Moving the caret is not a change. |
+| `onChange` | `({ html, value }) => void` | | Both formats after each change, debounced 250ms. Moving the caret is not a change, and neither is opening `initialHtml` or `initialValue`. |
 | `onChangeHtml` | `(html: string) => void` | | HTML only. |
 | `onChangeValue` | `(value: Value) => void` | | Plate value only. |
 | `placeholder` | `string` | `"Start typing…"` | |
@@ -333,6 +395,11 @@ On server-rendered pages, the element and `mount()` add the page's `<meta name="
 | `toolbar` | `boolean` | `true` | |
 | `spellCheck` | `boolean` | `true` | |
 | `className` | `string` | | Class for the outer frame. |
+| `plugins` | `AnyPluginConfig[]` | | Plate plugins added after the editor's own, for features the package leaves out (a collaboration provider, autoformat rules, decorations). A new array rebuilds the editor, so memoize it. See [Adding your own features](#adding-your-own-features). |
+| `editorId` | `string` | | Plate editor id. A new id rebuilds the editor. `getEditor().id` then tells the editor built for the current props from the one still mounted during a rebuild. |
+| `externalDocument` | `boolean` | `false` | The document comes from elsewhere, such as Yjs: the editor opens empty, ignores `initialHtml`/`initialValue`, and you fill it. See [Real-time collaboration](#real-time-collaboration-yjs). |
+| `onEditorChange` | `({ editor, value }) => void` | | Every change as Plate reports it: undebounced, selection moves and remote operations included. For hosts that publish on their own schedule. The debounced callbacks still fire. |
+| `indentStep` | `number` | `48` | px one indent level is drawn at. Only the drawing changes: the document keeps the level as a count and the HTML keeps 36pt a level. Give the step of whatever prints your JSON. |
 
 ### `RichTextEditorHandle` (ref)
 
@@ -390,8 +457,9 @@ The standalone script exposes the same functions on `window.TrodadRichTextEditor
 
 - `htmlToValue(html)`: HTML to a Plate value, exactly as the editor would open it. Browser only.
 - `valueToHtml(value)`: a Plate value (or its JSON) to the editor's HTML. Also exported by `@trodad/rich-text-editor/html`, which can be called on a server.
-- `buildPlugins(pasteMode)`: the editor's full plugin list, for building your own Plate editor.
-- `DEFAULT_FONT_FAMILIES`, `EMPTY_VALUE`, `isPlateValueEmpty`, and the `Value` type.
+- `buildPlugins(pasteMode, { indentStep })`: the editor's full plugin list, for building your own Plate editor.
+- `DEFAULT_FONT_FAMILIES`, `EMPTY_VALUE`, `isPlateValueEmpty`.
+- Types: `Value`, `RichTextEditorProps`, `RichTextEditorHandle`, `RichTextChange`, `RichTextEditorChange` (what `onEditorChange` receives), `BuildPluginsOptions`, `FontFamilyOption`, `PasteMode`, `WordImportOptions`, `FitTablesOptions`.
 
 ### Package entry points
 

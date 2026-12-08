@@ -33,7 +33,7 @@ import {
   StrikethroughIcon,
   UnderlineIcon,
 } from "lucide-react";
-import { KEYS, type Value } from "platejs";
+import { KEYS, type AnyPluginConfig, type Value } from "platejs";
 import { Plate, useEditorRef, usePlateEditor, type PlateEditor } from "platejs/react";
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 
@@ -66,6 +66,12 @@ export const DEFAULT_FONT_FAMILIES: FontFamilyOption[] = [
  * call it on submit.
  */
 const PUBLISH_DEBOUNCE_MS = 250;
+
+/** What `onEditorChange` receives: Plate's own change notification. */
+export interface RichTextEditorChange {
+  editor: PlateEditor;
+  value: Value;
+}
 
 /** What the change callback receives: the document in both formats. */
 export interface RichTextChange {
@@ -141,6 +147,36 @@ export interface RichTextEditorProps {
   spellCheck?: boolean;
   /** Class for the outer frame. */
   className?: string;
+  /**
+   * Plugins added after the editor's own: the way a host brings features the
+   * package leaves out (a collaboration provider, autoformat rules,
+   * decorations). The editor is rebuilt when this array changes identity, so
+   * memoize it.
+   */
+  plugins?: AnyPluginConfig[];
+  /** Plate editor id. A new id rebuilds the editor. */
+  editorId?: string;
+  /**
+   * The document comes from somewhere else (a collaboration provider such as
+   * Yjs), so the editor opens with no content of its own: `initialHtml` and
+   * `initialValue` are ignored and the host fills it — for Yjs, by calling
+   * `yjs.init()` on `getEditor()`. Changing it rebuilds the editor.
+   */
+  externalDocument?: boolean;
+  /**
+   * Every change exactly as Plate reports it — undebounced, and including
+   * selection moves and remote operations — with the editor, so a host can
+   * read `editor.operations` and publish on its own schedule. The debounced
+   * callbacks above still fire as usual.
+   */
+  onEditorChange?: (change: RichTextEditorChange) => void;
+  /**
+   * px the editor draws one indent level at. Default 48 (36pt, Word's step).
+   * Only the drawing changes: the document keeps the level as a count and
+   * the HTML output keeps 36pt a level. Give the step of the renderer that
+   * prints your JSON. Changing it rebuilds the editor.
+   */
+  indentStep?: number;
 }
 
 export interface RichTextEditorHandle {
@@ -310,51 +346,82 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
       toolbar = true,
       spellCheck = true,
       className,
+      plugins: hostPlugins,
+      editorId,
+      externalDocument = false,
+      onEditorChange,
+      indentStep,
     },
     ref
   ) {
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const callbacks = useRef({ onChange, onChangeHtml, onChangeValue });
-    callbacks.current = { onChange, onChangeHtml, onChangeValue };
+    const callbacks = useRef({ onChange, onChangeHtml, onChangeValue, onEditorChange });
+    callbacks.current = { onChange, onChangeHtml, onChangeValue, onEditorChange };
 
-    const plugins = useMemo(() => buildPlugins(pasteMode), [pasteMode]);
+    const plugins = useMemo(
+      () => [...buildPlugins(pasteMode, { indentStep }), ...(hostPlugins ?? [])],
+      [pasteMode, indentStep, hostPlugins]
+    );
     const size = editableAreaSize({ minHeight, maxHeight, height });
 
     // Cast: `enabled` is never passed, so an editor is always created.
-    const editor = usePlateEditor({
-      plugins,
-      // HTML is deserialized through Plate's OWN pipeline — the same one that
-      // handles a Word paste — rather than a hand-written parser, after the
-      // passes in `prepareHtml` that Plate's deserializer does not do itself.
-      value: (ed) => initialDocument(ed, initialHtml, initialValue),
-    }) as PlateEditor;
+    //
+    // Rebuilt only for what a running editor cannot take on: a plugin cannot
+    // be added to one, and an external document needs it created empty.
+    // `pasteMode` is left out so a host that changes it keeps its editor, as
+    // it always has.
+    const editor = usePlateEditor(
+      {
+        id: editorId,
+        plugins,
+        // HTML is deserialized through Plate's OWN pipeline — the same one that
+        // handles a Word paste — rather than a hand-written parser, after the
+        // passes in `prepareHtml` that Plate's deserializer does not do itself.
+        value: externalDocument ? undefined : (ed) => initialDocument(ed, initialHtml, initialValue),
+      },
+      [editorId, hostPlugins, externalDocument, indentStep]
+    ) as PlateEditor;
 
     const serialize = useCallback(
       (): string => plateValueToHtml(editor.children as Value),
       [editor]
     );
 
-    /** Serialize and hand both formats to whichever callbacks are set. */
-    const publish = useCallback((): string => {
-      const html = serialize();
-      const value = editor.children as Value;
-      const { onChange: all, onChangeHtml: toHtml, onChangeValue: toValue } = callbacks.current;
-      toHtml?.(html);
-      toValue?.(value);
-      all?.({ html, value });
-      return html;
-    }, [editor, serialize]);
+    /**
+     * Hand the document to whichever callbacks are set. HTML is serialized
+     * only when one of them takes it, or `withHtml` asks for it — a long
+     * document is not serialized every 250ms for a host that only reads the
+     * value.
+     */
+    const publish = useCallback(
+      (withHtml = false): string => {
+        const value = editor.children as Value;
+        const { onChange: all, onChangeHtml: toHtml, onChangeValue: toValue } = callbacks.current;
+        const html = withHtml || all || toHtml ? serialize() : "";
+        toHtml?.(html);
+        toValue?.(value);
+        all?.({ html, value });
+        return html;
+      },
+      [editor, serialize]
+    );
 
     const handleChange = useCallback(
-      ({ editor: changed }: { editor: PlateEditor; value: Value }) => {
+      (change: { editor: PlateEditor; value: Value }) => {
+        callbacks.current.onEditorChange?.(change);
+
         // Moving the caret is not a change to the document and must not start
         // the timer: re-rendering inside slate-react's 100ms throttled
         // selection commit drags the caret back to the line just left.
-        const ops = changed?.operations;
+        const ops = change.editor?.operations;
         if (ops?.length && ops.every((op) => op.type === "set_selection")) return;
 
+        // Nobody to tell: no timer.
+        const { onChange: all, onChangeHtml: toHtml, onChangeValue: toValue } = callbacks.current;
+        if (!all && !toHtml && !toValue) return;
+
         if (debounceRef.current) clearTimeout(debounceRef.current);
-        debounceRef.current = setTimeout(publish, PUBLISH_DEBOUNCE_MS);
+        debounceRef.current = setTimeout(() => publish(), PUBLISH_DEBOUNCE_MS);
       },
       [publish]
     );
@@ -373,7 +440,7 @@ export const RichTextEditor = React.forwardRef<RichTextEditorHandle, RichTextEdi
             clearTimeout(debounceRef.current);
             debounceRef.current = null;
           }
-          return publish();
+          return publish(true);
         },
         getHtml: () => serialize(),
         setHtml: (html: string) => {

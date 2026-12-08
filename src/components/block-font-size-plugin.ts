@@ -17,14 +17,20 @@ import { blockFontSize, isBlankLine } from "../lib/block-font-size";
  * page's own `body p {font-size: 15px}`, keeping the page and the screen the
  * same shape.
  *
- * `editor.children` is re-read each turn because `setNodes` replaces the node,
- * and consecutive blank lines take their size from the one above.
+ * The document is re-read each turn (`root()`) because `setNodes` replaces the
+ * node, and consecutive blank lines take their size from the one above.
+ *
+ * `set` is how a size is written: `setNodes` on a live editor, or a plain
+ * assignment on the private copy a document is opened with (see below).
  */
-function sizeBlocks(editor: SlateEditor): boolean {
-  const resized = eachParagraph(editor, (node, previous, next, at) => {
+type Root = () => readonly TElement[];
+type SetFontSize = (at: number[], fontSize: string | undefined) => void;
+
+function sizeBlocks(root: Root, set: SetFontSize): boolean {
+  const resized = eachParagraph(root, (node, previous, next, at) => {
     const fontSize = blockFontSize(node, previous, next);
     if (fontSize === (node as { fontSize?: string }).fontSize) return false;
-    editor.tf.setNodes({ fontSize } as Partial<TElement>, { at });
+    set(at, fontSize);
     return true;
   });
   if (resized) return true;
@@ -40,13 +46,13 @@ function sizeBlocks(editor: SlateEditor): boolean {
   // on, so writing one mid-way would freeze an answer read off a sibling that
   // had not been sized yet — the last of three blank lines between 10px and
   // 30px text kept the 30px it was given on the first pass.
-  return eachParagraph(editor, (node, _previous, _next, at) => {
+  return eachParagraph(root, (node, _previous, _next, at) => {
     const fontSize = (node as { fontSize?: string }).fontSize;
     if (!fontSize || !isBlankLine(node)) return false;
     let marked = false;
     (node.children as { fontSize?: string }[]).forEach((run, j) => {
       if (run.fontSize) return;
-      editor.tf.setNodes({ fontSize } as Partial<TElement>, { at: [...at, j] });
+      set([...at, j], fontSize);
       marked = true;
     });
     return marked;
@@ -55,7 +61,7 @@ function sizeBlocks(editor: SlateEditor): boolean {
 
 /** Every paragraph, with its neighbours; true when `apply` changed any. */
 function eachParagraph(
-  editor: SlateEditor,
+  root: Root,
   apply: (node: TElement, previous: TElement | undefined, next: TElement | undefined, at: number[]) => boolean
 ): boolean {
   let changed = false;
@@ -76,7 +82,7 @@ function eachParagraph(
     }
   };
 
-  visit(editor.children as TElement[], []);
+  visit(root() as TElement[], []);
 
   return changed;
 }
@@ -94,12 +100,37 @@ const MAX_INITIAL_PASSES = 100;
  * at init when asked to, and this editor does not ask. It repeats the pass
  * itself until nothing changes, as the root normalization does, so a blank
  * line's run is sized before anyone puts a caret on it.
+ *
+ * Opening is sized on a private COPY that then replaces the document whole,
+ * with no operations. Plate runs this hook after the document is in the
+ * editor, so `setNodes` here was a real edit: the first change notification
+ * after mount (a host saving on change marked a document it had only opened as
+ * edited) and the first undo step (Ctrl+Z took back a size nobody had set).
+ * The copy also keeps the host's own value objects untouched.
  */
+function nodeAt(root: readonly TElement[], at: number[]): { fontSize?: string } {
+  let node: any = { children: root };
+  for (const i of at) node = node.children[i];
+  return node;
+}
+
+function sizeOpenedDocument(editor: SlateEditor) {
+  const draft = structuredClone(editor.children) as TElement[];
+  let changed = false;
+  const set: SetFontSize = (at, fontSize) => {
+    const node = nodeAt(draft, at);
+    // As `setNodes` does: no size removes the key rather than storing undefined.
+    if (fontSize === undefined) delete node.fontSize;
+    else node.fontSize = fontSize;
+    changed = true;
+  };
+  for (let pass = 0; pass < MAX_INITIAL_PASSES && sizeBlocks(() => draft, set); pass++);
+  if (changed) editor.children = draft;
+}
+
 export const BlockFontSizePlugin = createSlatePlugin({
   key: "blockFontSize",
-  normalizeInitialValue: ({ editor }) => {
-    for (let pass = 0; pass < MAX_INITIAL_PASSES && sizeBlocks(editor); pass++);
-  },
+  normalizeInitialValue: ({ editor }) => sizeOpenedDocument(editor as SlateEditor),
   extendEditor: ({ editor }) => {
     const originalNormalizeNode = editor.normalizeNode as (entry: NodeEntry) => void;
 
@@ -108,7 +139,15 @@ export const BlockFontSizePlugin = createSlatePlugin({
 
       // Re-normalization carries on from here: every setNodes marks the root
       // dirty again, so the pass repeats until nothing changes.
-      if (path.length === 0 && sizeBlocks(editor as SlateEditor)) return;
+      if (
+        path.length === 0 &&
+        sizeBlocks(
+          () => editor.children as TElement[],
+          (at, fontSize) => editor.tf.setNodes({ fontSize } as Partial<TElement>, { at })
+        )
+      ) {
+        return;
+      }
 
       originalNormalizeNode(entry);
     };

@@ -172,7 +172,7 @@ export function FontSizeToolbarButton() {
           />
         </PopoverTrigger>
         <PopoverContent
-          className="max-h-72 w-10 overflow-y-auto px-px py-1"
+          className="max-h-72 w-10 overflow-y-auto rounded-none px-px py-1"
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
           {FONT_SIZES.map((size) => (

@@ -10,7 +10,7 @@ import { DocxKit } from "./components/docx-kit";
 import { FontFacePlugin, RtfParagraphFontPlugin } from "./components/font-face-plugin";
 import { FontKit } from "./components/font-kit";
 import { ImageSizePlugin } from "./components/image-size-plugin";
-import { IndentKit } from "./components/indent-kit";
+import { indentKit } from "./components/indent-kit";
 import { InheritedColorPlugin } from "./components/inherited-color-plugin";
 import { InheritedFontSizePlugin } from "./components/inherited-font-size-plugin";
 import { LegacyAlignmentPlugin } from "./components/legacy-alignment-plugin";
@@ -52,7 +52,15 @@ export type PasteMode = "clean" | "faithful";
  * Kept in its own module so the round-trip tests can build the exact same set
  * without rendering React.
  */
-export function buildPlugins(pasteMode: PasteMode = "clean") {
+export interface BuildPluginsOptions {
+  /**
+   * px the editor draws one indent level at. Default 48 (36pt, Word's step).
+   * The stored level and the HTML output do not change — see `indentKit`.
+   */
+  indentStep?: number;
+}
+
+export function buildPlugins(pasteMode: PasteMode = "clean", options: BuildPluginsOptions = {}) {
   return [
     // FIRST in the list, which makes it LAST to run.
     //
@@ -112,7 +120,7 @@ export function buildPlugins(pasteMode: PasteMode = "clean") {
     // same reason. See components/block-background-plugin.ts.
     BlockBackgroundPlugin,
     ...LinkKit,
-    ...IndentKit,
+    ...indentKit(options.indentStep),
     // Registered after IndentKit so its `tab` override wraps the indent one and
     // gets to decide first: a Tab goes in at the caret instead of moving the
     // whole block. See components/tab-at-cursor-plugin.ts.

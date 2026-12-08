@@ -13,6 +13,7 @@ export {
   type RichTextEditorProps,
   type RichTextEditorHandle,
   type RichTextChange,
+  type RichTextEditorChange,
   type FontFamilyOption,
   type PasteMode,
 } from "./RichTextEditor";
@@ -20,7 +21,7 @@ export { default } from "./RichTextEditor";
 export type { WordImportOptions } from "./components/word-import-toolbar-button";
 
 export { htmlToValue, valueToHtml } from "./convert";
-export { buildPlugins } from "./plugins";
+export { buildPlugins, type BuildPluginsOptions } from "./plugins";
 export { isPlateValueEmpty, EMPTY_VALUE } from "./lib/html-serializer";
 
 export { fitTablesToPage, type FitTablesOptions } from "./print/fit-tables-to-page";
