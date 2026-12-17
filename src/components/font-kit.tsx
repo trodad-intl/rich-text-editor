@@ -1,29 +1,17 @@
 "use client";
 
-import type { PlatePluginConfig } from "platejs/react";
-
 import {
   FontBackgroundColorPlugin,
   FontColorPlugin,
   FontFamilyPlugin,
   FontSizePlugin,
 } from "@platejs/basic-styles/react";
-import { KEYS } from "platejs";
 
-const options = {
-  inject: { targetPlugins: [...KEYS.heading, KEYS.p] },
-} satisfies PlatePluginConfig;
+import { FONT_COLOR_CONFIG, FONT_CONFIG } from "./base-kits";
 
 export const FontKit = [
-  FontColorPlugin.configure({
-    inject: {
-      ...options.inject,
-      nodeProps: {
-        defaultNodeValue: "black",
-      },
-    },
-  }),
-  FontBackgroundColorPlugin.configure(options),
-  FontSizePlugin.configure(options),
-  FontFamilyPlugin.configure(options),
+  FontColorPlugin.configure(FONT_COLOR_CONFIG),
+  FontBackgroundColorPlugin.configure(FONT_CONFIG),
+  FontSizePlugin.configure(FONT_CONFIG),
+  FontFamilyPlugin.configure(FONT_CONFIG),
 ];

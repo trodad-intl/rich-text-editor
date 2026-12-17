@@ -5,12 +5,12 @@ import {
   ImagePlugin,
   PlaceholderPlugin,
 } from "@platejs/media/react";
-import { KEYS } from "platejs";
 
 import { ImageElement } from "./ui/media-image-node";
 import { PlaceholderElement } from "./ui/media-placeholder-node";
 import { MediaPreviewDialog } from "./ui/media-preview-dialog";
 import { MediaUploadToast } from "./ui/media-upload-toast";
+import { CAPTION_CONFIG, IMAGE_CONFIG } from "./base-kits";
 
 // Deviation from Plate's template: only IMAGES are enabled. The embed / video /
 // audio / file plugins are deliberately absent — none of them can survive
@@ -20,18 +20,13 @@ import { MediaUploadToast } from "./ui/media-upload-toast";
 // legacy content to a link rather than dropping it.
 export const MediaKit = [
   ImagePlugin.configure({
-    options: { disableUploadInsert: true },
+    ...IMAGE_CONFIG,
     render: { afterEditable: MediaPreviewDialog, node: ImageElement },
   }),
+  // An option of the upload UI alone; the base plugin has no such setting.
   PlaceholderPlugin.configure({
     options: { disableEmptyPlaceholder: true },
     render: { afterEditable: MediaUploadToast, node: PlaceholderElement },
   }),
-  CaptionPlugin.configure({
-    options: {
-      query: {
-        allow: [KEYS.img],
-      },
-    },
-  }),
+  CaptionPlugin.configure(CAPTION_CONFIG),
 ];
