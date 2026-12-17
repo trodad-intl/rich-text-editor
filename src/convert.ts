@@ -9,7 +9,8 @@
  *   valueToHtml(value)  Plate value → the editor's inline-styled HTML.
  *
  * Browser-only: HTML parsing uses the DOM (DOMParser). `valueToHtml` is pure
- * and also runs on a server.
+ * and also runs on a server. For a server or an embedded engine, the headless
+ * entry (src/headless.ts) runs this same pipeline against a DOM it is given.
  */
 import type { Value } from "platejs";
 import { createPlateEditor } from "platejs/react";

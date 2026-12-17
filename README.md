@@ -24,6 +24,7 @@ It works in two kinds of app:
   - [Next.js](#nextjs)
   - [Laravel Blade and other server-rendered pages](#laravel-blade-and-other-server-rendered-pages)
 - [Showing saved HTML (read-only, print, PDF)](#showing-saved-html-read-only-print-pdf)
+- [Converting without a browser (headless)](#converting-without-a-browser-headless)
 - [Stylesheets and theming](#stylesheets-and-theming)
 - [Word import](#word-import)
 - [Adding your own features](#adding-your-own-features)
@@ -247,6 +248,63 @@ fitTablesToPage({ printableWidth: 720 }); // another paper size or margin
 
 It is also available on the standalone global, as `TrodadRichTextEditor.fitTablesToPage()`. Tables that already fit are left untouched. Wider ones keep the author's proportions, re-expressed as percentages of the page.
 
+## Converting without a browser (headless)
+
+`@trodad/rich-text-editor/headless` runs the editor's own conversions with no browser, no React and no mounted editor: on a server, in a worker, or inside an embedded JavaScript engine such as QuickJS. Use it to convert stored documents in bulk and get the Plate value the editor itself would produce for the same content.
+
+```ts
+import { parseHTML } from "linkedom";
+import { docxToValue, htmlToValue, setDOM } from "@trodad/rich-text-editor/headless";
+
+// Once: the DOM implementation to parse with.
+setDOM(parseHTML("<!DOCTYPE html><html><head></head><body></body></html>"));
+
+const fromHtml = htmlToValue(storedHtml);        // as the editor opens it
+const fromWord = await docxToValue(docxBytes);   // as the Word import loads it
+```
+
+- **`htmlToValue(html, { dom? })`** — HTML to a Plate value through the same pipeline as the main entry's `htmlToValue`: the same passes and the same deserializer.
+- **`docxToValue(bytes, { dom?, pasteMode?, onFallback? })`** — a `.docx` (`Uint8Array` or `ArrayBuffer`) to a Plate value, the way the toolbar's Word import loads it: the file is read as the clipboard an office suite puts on a copy of the document and pasted through `insertData`. Only if that reader fails is it converted with Mammoth instead, as in the editor; `onFallback(error)` is called when that happens, because Mammoth drops colours, sizes and alignment. `pasteMode` defaults to `"clean"`, the editor's default. Legacy binary `.doc` files are not supported (the editor sends those to a server converter).
+- **`setDOM(dom | null)`** — the DOM every later conversion uses when it is not given `{ dom }`. In a browser, leave it unset and the page's own DOM is used.
+
+Both run on a headless editor built from **the same plugin list as the editor**: one list, in one place, with the React-free version of each plugin kit swapped in. A test checks that the two lists load the same plugins, in the same order, configured the same way.
+
+### The DOM
+
+Any object shaped like a browser `window` works: linkedom's `parseHTML(…)`, a happy-dom or jsdom window, or `window` itself. Only `DOMParser` and `document` are required. A conversion puts the DOM on the global names (`document`, `DOMParser`, `Node`, …) for as long as it runs and then restores whatever was there, so nothing outlives the call; conversions that await take turns.
+
+A lightweight DOM such as linkedom parses, serializes and styles HTML differently from a browser, and the result would differ from the editor's. When a probe finds that, the conversion uses the standard algorithms for its duration instead: parse5 (the HTML parser jsdom uses) for `DOMParser`, `innerHTML` and `outerHTML`, and a CSSOM declaration for `style`, so `#c00000` is read as `rgb(192, 0, 0)` and a `border` shorthand as per-side borders, as in a browser. A DOM that already behaves like a browser is used as it is.
+
+### Bundling for an embedded engine
+
+The entry touches no global while it loads and imports nothing from React or Node, so it bundles into one file:
+
+```sh
+esbuild entry.js --bundle --platform=neutral --format=esm --target=es2020 \
+  --main-fields=browser,module,main --conditions=browser \
+  --define:process.env.NODE_ENV='"production"' --outfile=bundle.js
+```
+
+`--main-fields` and `--conditions` pick the browser builds of dependencies that also ship a Node build; the `define` is read by a dependency while it loads.
+
+What the host has to provide (checked by running the bundle in QuickJS compiled to WebAssembly, in `tests/unit/headless-bundle.test.ts`):
+
+- `atob`, before the bundle runs: dependencies decode their HTML entity tables with it while loading.
+- A WHATWG `URL`: links are parsed with it (core-js's `web/url` polyfill works).
+- Nothing else for `htmlToValue` and for `docxToValue`'s main path: no timers, no `crypto`, no `TextDecoder`, no `Buffer`. The `.docx` is unzipped synchronously.
+- The Mammoth fallback additionally needs `setTimeout` and `TextDecoder`.
+- If you use linkedom: 0.18.13 and later need `Intl` while loading; 0.18.12 does not.
+
+### What can still differ from the editor on screen
+
+A few values the editor works out by measuring text with the browser's fonts. Without a layout engine (as in any DOM outside a browser, including jsdom) they take the same fallbacks the editor uses when it cannot measure:
+
+- **Line spacing from Word and LibreOffice.** A document's "1.5 lines" is converted against the font's natural line height, which the editor measures; headless uses 1.2 (Calibri's).
+- **Tab stops in an office document.** The editor re-counts a run of tabs so the text lands on the document's own tab stops, measured in its fonts; headless keeps the tabs as the document wrote them.
+- **Imported table column widths.** The editor on screen scales them to its own width; headless keeps the document's proportions unscaled, as an editor that is not mounted does.
+
+Beyond that, identical output depends on the DOM parsing and styling like a browser. The compatibility layer above covers linkedom, and the test suite compares the headless output with the editor's for HTML samples and for `.docx` files; CSSOM implementations can still disagree on unusual CSS.
+
 ## Stylesheets and theming
 
 | Import | Use it when |
@@ -455,7 +513,7 @@ The standalone script exposes the same functions on `window.TrodadRichTextEditor
 
 ### Other exports
 
-- `htmlToValue(html)`: HTML to a Plate value, exactly as the editor would open it. Browser only.
+- `htmlToValue(html)`: HTML to a Plate value, exactly as the editor would open it. Browser only; for a server or an embedded engine use [`@trodad/rich-text-editor/headless`](#converting-without-a-browser-headless).
 - `valueToHtml(value)`: a Plate value (or its JSON) to the editor's HTML. Also exported by `@trodad/rich-text-editor/html`, which can be called on a server.
 - `buildPlugins(pasteMode, { indentStep })`: the editor's full plugin list, for building your own Plate editor.
 - `DEFAULT_FONT_FAMILIES`, `EMPTY_VALUE`, `isPlateValueEmpty`.
@@ -468,6 +526,7 @@ The standalone script exposes the same functions on `window.TrodadRichTextEditor
 | `@trodad/rich-text-editor` | React component, converters, print helper. Dependencies are external. |
 | `@trodad/rich-text-editor/html` | `valueToHtml`, `isPlateValueEmpty`, `EMPTY_VALUE`. Server-safe: no dependencies, no React, no DOM, not `"use client"`. |
 | `@trodad/rich-text-editor/print` | `fitTablesToPage`, with no dependencies. |
+| `@trodad/rich-text-editor/headless` | `htmlToValue`, `docxToValue`, `setDOM`. No React, no DOM or Node built-ins at import; bundles into one file. See [headless](#converting-without-a-browser-headless). |
 | `@trodad/rich-text-editor/element` | Registers `<trodad-rich-text-editor>` with your React. |
 | `@trodad/rich-text-editor/mount` | `mount` and friends, with your React. |
 | `@trodad/rich-text-editor/standalone` | Self-contained ES module with React included. Registers the element and the globals. |
