@@ -1,15 +1,8 @@
 import { ToolbarButton } from "./ui/toolbar";
-import { openBreakOnlyLines } from "../lib/break-only-lines";
 import { loadDocxClipboard } from "../lib/docx/load-docx";
-import { readDocxAsClipboard, type DocxClipboard } from "../lib/docx/read-docx";
-import { EMPTY_VALUE } from "../lib/html-serializer";
-import { inlineInheritedColor } from "../lib/inherited-color";
-import { inlineInheritedFontSize } from "../lib/inherited-font-size";
-import { inlineLegacyAlignment } from "../lib/legacy-alignment";
-import { inlineWordBorderBoxes } from "../lib/word-border-box";
-import { inlineFontFaces } from "../lib/font-face";
-import { protectWhitespace } from "../lib/whitespace";
-import { deserializeHtml, type Value } from "platejs";
+import { convertedHtmlToValue } from "../lib/docx/load-html";
+import { readDocxAsClipboard } from "../lib/docx/open-docx";
+import type { DocxClipboard } from "../lib/docx/read-docx";
 import { useEditorRef } from "platejs/react";
 import { FileUpIcon, Loader2Icon } from "lucide-react";
 import React, { useCallback, useRef, useState } from "react";
@@ -73,26 +66,6 @@ export function WordImportToolbarButton({ convert, url, headers, fieldName = "fi
   });
 
   /**
-   * Mammoth emits borderless tables; most imported tables are bordered grids.
-   * A 1px border on every cell puts the grid back.
-   */
-  const borderizeTables = useCallback((html: string): string => {
-    const wrap = document.createElement("div");
-    wrap.innerHTML = html;
-    wrap.querySelectorAll("table").forEach((t) => {
-      t.setAttribute("border", "1");
-      t.style.borderCollapse = "collapse";
-      if (!t.style.width) t.style.width = "100%";
-    });
-    wrap.querySelectorAll("td, th").forEach((c) => {
-      const cell = c as HTMLElement;
-      cell.style.border = "1px solid #000";
-      if (!cell.style.padding) cell.style.padding = "2px 5px";
-    });
-    return wrap.innerHTML;
-  }, []);
-
-  /**
    * The reader's clipboard, pasted into an emptied document: the same
    * `insertData` a Ctrl+V of that content out of Word runs, so an uploaded file
    * and a pasted one come out the same. Like every import, it replaces the
@@ -112,33 +85,12 @@ export function WordImportToolbarButton({ convert, url, headers, fieldName = "fi
         setStatus({ kind: "error", text: "The file appears to be empty." });
         return;
       }
-      // The clipboard path gets this from LegacyAlignmentPlugin; an uploaded
-      // file never goes through `insertData`, and LibreOffice — which converts
-      // the legacy .doc here — states alignment the pre-CSS way constantly.
-      // ...and `protectWhitespace` for the same reason: the converters write a
-      // tab as a run of `&nbsp;`, which Plate's deserializer would collapse.
-      // `inlineInheritedFontSize` likewise: LibreOffice states a paragraph's
-      // size on the paragraph, which is a size no Plate node can carry.
-      // `inlineInheritedColor` for the same reason twice over — LibreOffice
-      // states colour on the paragraph AND in the pre-CSS `<font color>` that
-      // Plate reads off no attribute at all.
-      // `inlineWordBorderBoxes` because LibreOffice states a boxed heading as a
-      // border on the paragraph, which no Plate node can carry.
-      // `inlineFontFaces` too: LibreOffice states a run's font as `<font face>`,
-      // which no Plate deserializer reads, so the document drew in whatever
-      // family its `<style>` block gave the paragraph.
-      const prepared = protectWhitespace(
-        inlineInheritedColor(
-          inlineInheritedFontSize(
-            borderizeTables(inlineWordBorderBoxes(inlineFontFaces(inlineLegacyAlignment(html))))
-          )
-        )
-      );
-      const value = openBreakOnlyLines(deserializeHtml(editor, { element: prepared }) as Value);
-      editor.tf.setValue(value.length ? value : EMPTY_VALUE);
+      // The same passes the clipboard path gets from its plugins; see
+      // lib/docx/load-html.ts.
+      editor.tf.setValue(convertedHtmlToValue(editor, html));
       setStatus({ kind: "ok", text: `Loaded: ${fileName}${note ? ` — ${note}` : ""}` });
     },
-    [borderizeTables, editor]
+    [editor]
   );
 
   /**
