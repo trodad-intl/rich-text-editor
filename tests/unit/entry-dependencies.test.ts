@@ -42,6 +42,14 @@ describe("light entries import no packages", () => {
     expect(Object.fromEntries(packagesReachedFrom(entry))).toEqual({});
   });
 
+  it("the headless entry reaches no React", () => {
+    const reached = [...packagesReachedFrom("headless.ts").keys()];
+    expect(reached.length).toBeGreaterThan(0);
+    expect(
+      reached.filter((spec) => /(^|\/)react(-dom)?($|\/)|^@radix-ui\/|^lucide-react$|^sonner$|^use-file-picker$|^react-dnd/.test(spec))
+    ).toEqual([]);
+  });
+
   it("the walk does see packages where there are some", () => {
     expect(packagesReachedFrom("lib/whitespace.ts").has("@platejs/docx")).toBe(true);
   });

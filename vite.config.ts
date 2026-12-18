@@ -7,7 +7,7 @@
  */
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 /** The entries that render or drive a live editor. */
 const CLIENT_ENTRIES = new Set(["index", "mount", "element"]);
@@ -28,12 +28,15 @@ export default defineConfig({
         html: resolve(__dirname, "src/html.ts"),
         // fitTablesToPage alone, without the editor. See src/print.ts.
         print: resolve(__dirname, "src/print.ts"),
+        // The conversions with no browser and no React. See src/headless.ts.
+        headless: resolve(__dirname, "src/headless.ts"),
       },
       formats: ["es"],
     },
     rollupOptions: {
       // Anything that is not a relative or absolute path is a package.
-      external: (id) => !id.startsWith(".") && !id.startsWith("/") && !id.startsWith("\0"),
+      // (`isAbsolute` as well as "/" so a Windows path such as C:\… counts too.)
+      external: (id) => !id.startsWith(".") && !id.startsWith("/") && !isAbsolute(id) && !id.startsWith("\0"),
       output: {
         chunkFileNames: "chunks/[name]-[hash].js",
         // Everything here renders or drives a live editor, so it is client-only
@@ -44,7 +47,7 @@ export default defineConfig({
         // stay callable from a server component, and so must every chunk it
         // imports: a shared chunk marked "use client" would turn the
         // serializer into a client reference there. `print` is plain DOM code
-        // with nothing to mark. Chunks need no directive of their own —
+        // with nothing to mark, and `headless` renders nothing at all. Chunks need no directive of their own —
         // anything an entry marked "use client" imports is already on the
         // client side.
         banner: (chunk) => (chunk.isEntry && CLIENT_ENTRIES.has(chunk.name) ? '"use client";' : ""),

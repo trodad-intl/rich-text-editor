@@ -11,7 +11,7 @@ import { createPlateEditor } from "platejs/react";
 import { buildPlugins } from "@/plugins";
 import { plateValueToHtml } from "@/lib/html-serializer";
 import { loadDocxClipboard } from "@/lib/docx/load-docx";
-import { readDocxAsClipboard } from "@/lib/docx/read-docx";
+import { readDocxAsClipboard } from "@/lib/docx/open-docx";
 import { buildDocx, para, PNG_1PX, run, type DocxParts } from "./support/docx";
 
 async function importDocx(parts: DocxParts) {

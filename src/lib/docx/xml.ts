@@ -12,12 +12,23 @@ export function parseXml(source: string | null | undefined): Document | null {
   return doc.getElementsByTagName("parsererror").length ? null : doc;
 }
 
+/**
+ * An element's name without its prefix. A namespace-aware parser already gives
+ * that as `localName`; one that is not (linkedom, in the headless entry) gives
+ * `w:p`, so the prefix is dropped here rather than at every comparison.
+ */
+export function nameOf(el: Element): string {
+  const name = el.localName;
+  const colon = name.indexOf(":");
+  return colon < 0 ? name : name.slice(colon + 1);
+}
+
 /** Child elements, by local name when one is given — a document may bind `w:` to any prefix. */
 export function children(el: Element | null | undefined, name?: string): Element[] {
   const out: Element[] = [];
   if (!el) return out;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
-    if (!name || c.localName === name) out.push(c);
+    if (!name || nameOf(c) === name) out.push(c);
   }
   return out;
 }
@@ -25,14 +36,31 @@ export function children(el: Element | null | undefined, name?: string): Element
 export function child(el: Element | null | undefined, name: string): Element | null {
   if (!el) return null;
   for (let c = el.firstElementChild; c; c = c.nextElementSibling) {
-    if (c.localName === name) return c;
+    if (nameOf(c) === name) return c;
   }
   return null;
 }
 
+/** Every descendant with this local name, in any namespace, in document order. */
+export function descendants(el: Element | null | undefined, name: string, first = false): Element[] {
+  const out: Element[] = [];
+  const visit = (parent: Element): boolean => {
+    for (let c = parent.firstElementChild; c; c = c.nextElementSibling) {
+      if (nameOf(c) === name) {
+        out.push(c);
+        if (first) return true;
+      }
+      if (visit(c)) return true;
+    }
+    return false;
+  };
+  if (el) visit(el);
+  return out;
+}
+
 /** The first descendant with this local name, in any namespace. */
 export function descendant(el: Element | null | undefined, name: string): Element | null {
-  return el ? (el.getElementsByTagNameNS("*", name)[0] ?? null) : null;
+  return descendants(el, name, true)[0] ?? null;
 }
 
 /** A `w:` attribute. */

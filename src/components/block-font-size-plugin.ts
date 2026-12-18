@@ -114,8 +114,22 @@ function nodeAt(root: readonly TElement[], at: number[]): { fontSize?: string } 
   return node;
 }
 
+/**
+ * A deep copy of a document — plain arrays and objects all the way down. Not
+ * `structuredClone`, which an embedded engine (the headless entry's) may lack.
+ */
+function cloneNodes<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(cloneNodes) as T;
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) out[key] = cloneNodes((value as Record<string, unknown>)[key]);
+    return out as T;
+  }
+  return value;
+}
+
 function sizeOpenedDocument(editor: SlateEditor) {
-  const draft = structuredClone(editor.children) as TElement[];
+  const draft = cloneNodes(editor.children) as TElement[];
   let changed = false;
   const set: SetFontSize = (at, fontSize) => {
     const node = nodeAt(draft, at);

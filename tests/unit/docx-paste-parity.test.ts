@@ -17,7 +17,7 @@ import { createPlateEditor } from "platejs/react";
 import type { Value } from "platejs";
 import { buildPlugins } from "@/plugins";
 import { loadDocxClipboard } from "@/lib/docx/load-docx";
-import { readDocxAsClipboard } from "@/lib/docx/read-docx";
+import { readDocxAsClipboard } from "@/lib/docx/open-docx";
 import { readerShape } from "./support/reader-shape";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/libreoffice");

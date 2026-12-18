@@ -53,9 +53,11 @@ import {
   childVal,
   children,
   descendant,
+  descendants,
   emuToPx,
   escapeAttr,
   escapeHtml,
+  nameOf,
   num,
   parseXml,
   rAttr,
@@ -120,10 +122,23 @@ const DEFAULT_CELL_MARGINS: TableProps = { margins: { top: 0, left: 5.4, bottom:
 
 const OL_TYPES: Record<string, string> = { lowerLetter: "a", upperLetter: "A", lowerRoman: "i", upperRoman: "I" };
 
-export async function readDocxAsClipboard(data: ArrayBuffer | Uint8Array): Promise<DocxClipboard> {
-  const { default: JSZip } = await import("jszip");
-  const zip = await JSZip.loadAsync(data);
-  const read = async (path: string | undefined) => (path ? ((await zip.file(path)?.async("string")) ?? null) : null);
+/**
+ * A .docx package, part by part: what the reader needs of the zip. The editor
+ * opens one with JSZip (lib/docx/open-docx.ts); the headless entry, which has
+ * to run where JSZip's scheduler does not, unzips it with fflate
+ * (lib/docx/unzip.ts). The reader itself is `readDocxPackage`, whichever
+ * opened the zip.
+ */
+export interface DocxPackage {
+  /** A part as text, or null when the package has no such part. */
+  text(path: string): Promise<string | null> | string | null;
+  /** A part's bytes in base64, or null when the package has no such part. */
+  base64(path: string): Promise<string | null> | string | null;
+}
+
+/** The clipboard for a .docx already opened as a `DocxPackage`. */
+export async function readDocxPackage(pkg: DocxPackage): Promise<DocxClipboard> {
+  const read = async (path: string | undefined) => (path ? ((await pkg.text(path)) ?? null) : null);
 
   const packageRels = relationships(parseXml(await read("_rels/.rels")), "");
   const main = find(packageRels, "/officeDocument")?.target ?? "word/document.xml";
@@ -149,8 +164,8 @@ export async function readDocxAsClipboard(data: ArrayBuffer | Uint8Array): Promi
   for (const [id, rel] of rels) {
     if (!rel.type.endsWith("/image") || rel.external) continue;
     const mime = IMAGE_TYPES[rel.target.split(".").pop()?.toLowerCase() ?? ""];
-    const file = zip.file(rel.target);
-    if (mime && file) media.set(id, `data:${mime};base64,${await file.async("base64")}`);
+    const base64 = mime ? await pkg.base64(rel.target) : null;
+    if (base64 !== null && base64 !== undefined) media.set(id, `data:${mime};base64,${base64}`);
   }
 
   const writer = new ClipboardWriter(styles, numbering, media, rels, families);
@@ -162,6 +177,11 @@ export async function readDocxAsClipboard(data: ArrayBuffer | Uint8Array): Promi
     rtf: `{\\rtf1\\ansi\\deff0\\deftab${Math.round(defaultTab)}{\\fonttbl{\\f0 Times New Roman;}}}`,
     text,
   };
+}
+
+/** A table, as opposed to a resolved paragraph, among a run of blocks. */
+function isTable(item: Paragraph | Element): item is Element {
+  return !("para" in item);
 }
 
 function relationships(xml: Document | null, dir: string): Map<string, Relationship> {
@@ -245,7 +265,7 @@ class ClipboardWriter {
   blocks(elements: Element[], ctx: Context): { html: string; text: string } {
     const items: (Paragraph | Element)[] = [];
     for (const el of flattenBlocks(elements)) {
-      items.push(el.localName === "p" ? this.resolveParagraph(el, ctx) : el);
+      items.push(nameOf(el) === "p" ? this.resolveParagraph(el, ctx) : el);
     }
 
     // "Don't add space between paragraphs of the same style": the margins
@@ -253,7 +273,7 @@ class ClipboardWriter {
     for (let i = 1; i < items.length; i++) {
       const previous = items[i - 1];
       const current = items[i];
-      if (previous instanceof Element || current instanceof Element) continue;
+      if (isTable(previous) || isTable(current)) continue;
       if (current.para.contextualSpacing && previous.styleId === current.styleId) {
         current.para = { ...current.para, before: 0, beforeAuto: false };
         previous.para = { ...previous.para, after: 0, afterAuto: false };
@@ -265,12 +285,12 @@ class ClipboardWriter {
     for (let i = 0; i < items.length; ) {
       const item = items[i];
       let part: Part;
-      if (item instanceof Element) {
+      if (isTable(item)) {
         part = this.table(item);
         i++;
       } else if (item.list) {
         const group: Paragraph[] = [];
-        for (let next = items[i]; next && !(next instanceof Element) && next.list; next = items[++i]) group.push(next);
+        for (let next = items[i]; next && !isTable(next) && next.list; next = items[++i]) group.push(next);
         part = this.list(group);
       } else {
         part = this.paragraph(item);
@@ -377,7 +397,7 @@ class ClipboardWriter {
     };
 
     for (const node of nodes) {
-      switch (node.localName) {
+      switch (nameOf(node)) {
         case "r": {
           const run = this.run(node, base);
           if (run.before) add({ html: run.before, text: "", content: run.shown });
@@ -419,7 +439,7 @@ class ClipboardWriter {
           break;
         case "oMath":
         case "oMathPara": {
-          const math = Array.from(node.getElementsByTagNameNS("*", "t"), (t) => t.textContent ?? "").join("");
+          const math = descendants(node, "t").map((t) => t.textContent ?? "").join("");
           add({ html: escapeHtml(math), text: math, content: !!math });
           break;
         }
@@ -455,13 +475,13 @@ class ClipboardWriter {
     };
 
     for (const c of children(r)) {
-      if (c.localName === "fldChar") {
+      if (nameOf(c) === "fldChar") {
         const marker = this.fieldChar(wAttr(c, "fldCharType"));
         if (inner) after += marker;
         else before += marker;
         continue;
       }
-      if (c.localName === "instrText") {
+      if (nameOf(c) === "instrText") {
         const field = this.fields[this.fields.length - 1];
         if (field && !field.inResult) field.instruction += c.textContent ?? "";
         continue;
@@ -469,7 +489,7 @@ class ClipboardWriter {
       // Inside a field's instruction nothing is shown: `PAGE`, `TOC \o "1-3"`.
       if (this.inFieldInstruction() || props.hidden) continue;
 
-      switch (c.localName) {
+      switch (nameOf(c)) {
         case "t": {
           const value = c.textContent ?? "";
           if (value) emit(textHtml(value), value);
@@ -589,7 +609,7 @@ class ClipboardWriter {
 
   /** A picture: DrawingML (`w:drawing`) or the VML older files use (`w:pict`). */
   private picture(el: Element): string {
-    if (el.localName === "AlternateContent") {
+    if (nameOf(el) === "AlternateContent") {
       return this.picture(child(el, "Choice") ?? el) || this.picture(child(el, "Fallback") ?? el);
     }
     const blip = descendant(el, "blip");
@@ -713,7 +733,7 @@ class ClipboardWriter {
           (background ? ` bgcolor="${background}"` : "") +
           (valign === "center" ? ` valign="middle"` : valign === "bottom" ? ` valign="bottom"` : "");
 
-        const inner = this.blocks(children(cell.el).filter((c) => c.localName !== "tcPr"), cellCtx);
+        const inner = this.blocks(children(cell.el).filter((c) => nameOf(c) !== "tcPr"), cellCtx);
         html += `<td${attrs} style="${css}">${inner.html || `<p><br/></p>`}</td>`;
         rowText.push(inner.text.replace(/\n/g, " "));
       });
@@ -729,9 +749,9 @@ class ClipboardWriter {
 function flattenBlocks(elements: Element[]): Element[] {
   const out: Element[] = [];
   for (const el of elements) {
-    if (el.localName === "p" || el.localName === "tbl") out.push(el);
-    else if (el.localName === "sdt") out.push(...flattenBlocks(children(child(el, "sdtContent"))));
-    else if (["customXml", "ins", "moveTo"].includes(el.localName)) out.push(...flattenBlocks(children(el)));
+    if (nameOf(el) === "p" || nameOf(el) === "tbl") out.push(el);
+    else if (nameOf(el) === "sdt") out.push(...flattenBlocks(children(child(el, "sdtContent"))));
+    else if (["customXml", "ins", "moveTo"].includes(nameOf(el))) out.push(...flattenBlocks(children(el)));
   }
   return out;
 }
@@ -739,9 +759,9 @@ function flattenBlocks(elements: Element[]): Element[] {
 function flattenRows(elements: Element[]): Element[] {
   const out: Element[] = [];
   for (const el of elements) {
-    if (el.localName === "tr") out.push(el);
-    else if (el.localName === "sdt") out.push(...flattenRows(children(child(el, "sdtContent"))));
-    else if (el.localName === "customXml") out.push(...flattenRows(children(el)));
+    if (nameOf(el) === "tr") out.push(el);
+    else if (nameOf(el) === "sdt") out.push(...flattenRows(children(child(el, "sdtContent"))));
+    else if (nameOf(el) === "customXml") out.push(...flattenRows(children(el)));
   }
   return out;
 }
@@ -749,9 +769,9 @@ function flattenRows(elements: Element[]): Element[] {
 function flattenCells(elements: Element[]): Element[] {
   const out: Element[] = [];
   for (const el of elements) {
-    if (el.localName === "tc") out.push(el);
-    else if (el.localName === "sdt") out.push(...flattenCells(children(child(el, "sdtContent"))));
-    else if (el.localName === "customXml") out.push(...flattenCells(children(el)));
+    if (nameOf(el) === "tc") out.push(el);
+    else if (nameOf(el) === "sdt") out.push(...flattenCells(children(child(el, "sdtContent"))));
+    else if (nameOf(el) === "customXml") out.push(...flattenCells(children(el)));
   }
   return out;
 }
